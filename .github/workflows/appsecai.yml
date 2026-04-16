@@ -1,0 +1,47 @@
+# Semgrep + AppSecAI auto create PR's (only)
+name: AppSecAI(Group PR) with Semgrep
+
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  triageAndRemediation:
+    runs-on: ubuntu-latest
+    env:
+      PROCESSING_MODE: group_cc
+      AUTO_CREATE_PRS: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Semgrep
+        run: |
+          pip install semgrep
+          semgrep scan --config auto --verbose --sarif --output semgrep-results.sarif .
+
+      - name: Verify SARIF output
+        run: |
+          if [ ! -f semgrep-results.sarif ]; then
+            echo "ERROR: semgrep-results.sarif not found"
+            exit 1
+          fi
+          echo "SARIF file size: $(wc -c < semgrep-results.sarif) bytes"
+          head -50 semgrep-results.sarif
+
+      - name: AppSecAI
+        uses: AppSecureAI/automation-action@v1
+        with:
+          file: semgrep-results.sarif
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
