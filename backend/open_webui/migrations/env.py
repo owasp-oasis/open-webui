@@ -85,7 +85,7 @@ def run_migrations_online() -> None:
             import sqlcipher3
 
             conn = sqlcipher3.connect(db_path, check_same_thread=False)
-            conn.execute(f"PRAGMA key = '{DATABASE_PASSWORD}'")
+            conn.execute("PRAGMA key = ?", (DATABASE_PASSWORD,))
             return conn
 
         connectable = create_engine(
