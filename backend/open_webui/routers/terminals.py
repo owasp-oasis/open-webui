@@ -255,8 +255,8 @@ async def ws_terminal(
         await ws.close(code=4003, reason='Terminal server URL not configured')
         return
 
-    # Build upstream WebSocket URL (no token in URL)
-    ws_base = base_url.replace('https://', 'wss://').replace('http://', 'ws://')
+    # Build upstream WebSocket URL (no token in URL); always use wss:// for encrypted transport
+    ws_base = base_url.replace('https://', 'wss://').replace('http://', 'wss://')
 
     # Route through orchestrator policy endpoint if policy_id is set
     policy_id = connection.get('policy_id')
