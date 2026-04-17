@@ -95,7 +95,7 @@ if SQLALCHEMY_DATABASE_URL.startswith('sqlite+sqlcipher://'):
         import sqlcipher3
 
         conn = sqlcipher3.connect(db_path, check_same_thread=False)
-        conn.execute(f"PRAGMA key = '{database_password}'")
+        conn.execute("PRAGMA key = ?", [database_password])
         return conn
 
     # The dummy "sqlite://" URL would cause SQLAlchemy to auto-select
