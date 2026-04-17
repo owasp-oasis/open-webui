@@ -16,6 +16,7 @@ import aiohttp
 import aiofiles
 import requests
 import mimetypes
+from urllib.parse import urlparse
 
 from fastapi import (
     Depends,
@@ -70,6 +71,27 @@ log = logging.getLogger(__name__)
 
 SPEECH_CACHE_DIR = CACHE_DIR / 'audio' / 'speech'
 SPEECH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+AZURE_ALLOWED_DOMAINS = (
+    '.microsoft.com',
+    '.azure.com',
+    '.windows.net',
+    '.azure.us',
+    '.azure.cn',
+)
+
+
+def _validate_azure_base_url(base_url: str) -> None:
+    """Validate that an Azure base URL points to an allowed domain to prevent SSRF."""
+    if not base_url:
+        return
+    parsed = urlparse(base_url)
+    hostname = parsed.hostname or ''
+    if not any(hostname.endswith(domain) for domain in AZURE_ALLOWED_DOMAINS):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Invalid Azure base URL: host is not an allowed Azure domain',
+        )
 
 
 ##########################################
@@ -469,6 +491,7 @@ async def speech(request: Request, user=Depends(get_verified_user)):
 
         region = request.app.state.config.TTS_AZURE_SPEECH_REGION or 'eastus'
         base_url = request.app.state.config.TTS_AZURE_SPEECH_BASE_URL
+        _validate_azure_base_url(base_url)
         language = request.app.state.config.TTS_VOICE
         locale = '-'.join(request.app.state.config.TTS_VOICE.split('-')[:2])
         output_format = request.app.state.config.TTS_AZURE_SPEECH_OUTPUT_FORMAT
@@ -724,6 +747,7 @@ def transcription_handler(request, file_path, metadata, user=None):
         region = request.app.state.config.AUDIO_STT_AZURE_REGION or 'eastus'
         locales = request.app.state.config.AUDIO_STT_AZURE_LOCALES
         base_url = request.app.state.config.AUDIO_STT_AZURE_BASE_URL
+        _validate_azure_base_url(base_url)
         max_speakers = request.app.state.config.AUDIO_STT_AZURE_MAX_SPEAKERS or 3
 
         # IF NO LOCALES, USE DEFAULTS
@@ -1290,6 +1314,7 @@ def get_available_voices(request) -> dict:
         try:
             region = request.app.state.config.TTS_AZURE_SPEECH_REGION
             base_url = request.app.state.config.TTS_AZURE_SPEECH_BASE_URL
+            _validate_azure_base_url(base_url)
             url = (base_url or f'https://{region}.tts.speech.microsoft.com') + '/cognitiveservices/voices/list'
             headers = {'Ocp-Apim-Subscription-Key': request.app.state.config.TTS_API_KEY}
 
