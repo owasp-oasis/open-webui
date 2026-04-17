@@ -885,8 +885,9 @@ export const cleanText = (content: string) => {
 export const removeDetails = (content, types) => {
 	return replaceOutsideCode(content, (segment) => {
 		for (const type of types) {
+			const safeType = type.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 			segment = segment.replace(
-				new RegExp(`<details\\s+type="${type}"[^>]*>.*?<\\/details>`, 'gis'),
+				new RegExp(`<details\\s+type="${safeType}"[^>]*>.*?<\\/details>`, 'gis'),
 				''
 			);
 		}
