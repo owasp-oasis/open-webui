@@ -227,8 +227,11 @@ def load_tool_module_by_id(tool_id, content=None):
             f.write(content)
         module.__dict__['__file__'] = temp_file.name
 
-        # Executing the modified content in the created module's namespace
-        exec(content, module.__dict__)
+        # Load the module from the written temp file using importlib
+        spec = util.spec_from_file_location(module_name, temp_file.name)
+        if spec is None or spec.loader is None:
+            raise Exception(f'Failed to create module spec for: {module_name}')
+        spec.loader.exec_module(module)
         frontmatter = extract_frontmatter(content)
         log.info(f'Loaded module: {module.__name__}')
 
@@ -271,8 +274,11 @@ def load_function_module_by_id(function_id: str, content: str | None = None):
             f.write(content)
         module.__dict__['__file__'] = temp_file.name
 
-        # Execute the modified content in the created module's namespace
-        exec(content, module.__dict__)
+        # Load the module from the written temp file using importlib
+        spec = util.spec_from_file_location(module_name, temp_file.name)
+        if spec is None or spec.loader is None:
+            raise Exception(f'Failed to create module spec for: {module_name}')
+        spec.loader.exec_module(module)
         frontmatter = extract_frontmatter(content)
         log.info(f'Loaded module: {module.__name__}')
 
