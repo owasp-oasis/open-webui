@@ -37,7 +37,8 @@ def _drop_sqlite_indexes_for_column(table_name, column_name, conn):
 
         indexed_cols = [row[2] for row in idx_info]  # col names
         if column_name in indexed_cols:
-            conn.execute(sa.text(f'DROP INDEX IF EXISTS {index_name}'))
+            safe_index_name = index_name.replace('"', '""')
+            conn.execute(sa.text(f'DROP INDEX IF EXISTS "{safe_index_name}"'))
 
 
 def _convert_column_to_json(table: str, column: str):
