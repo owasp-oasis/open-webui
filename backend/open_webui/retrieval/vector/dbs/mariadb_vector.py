@@ -281,6 +281,8 @@ class MariaDBVectorClient(VectorDBBase):
         for key, value in expr.items():
             if key.startswith('$'):
                 continue
+            if not re.match(r'^[a-zA-Z0-9_]+$', key):
+                continue
             json_expr = f"JSON_UNQUOTE(JSON_EXTRACT(vmetadata, '$.{key}'))"
             if isinstance(value, dict) and '$in' in value:
                 vals = [str(v) for v in (value.get('$in') or [])]
