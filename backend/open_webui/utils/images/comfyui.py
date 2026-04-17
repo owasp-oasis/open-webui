@@ -5,7 +5,6 @@ import random
 import requests
 import aiohttp
 import urllib.parse
-import urllib.request
 from typing import Optional
 
 import websocket  # NOTE: websocket-client (https://github.com/websocket-client/websocket-client)
@@ -22,13 +21,13 @@ def queue_prompt(prompt, client_id, base_url, api_key):
     data = json.dumps(p).encode('utf-8')
     log.debug(f'queue_prompt data: {data}')
     try:
-        req = urllib.request.Request(
+        response = requests.post(
             f'{base_url}/prompt',
             data=data,
             headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
         )
-        response = urllib.request.urlopen(req).read()
-        return json.loads(response)
+        response.raise_for_status()
+        return response.json()
     except Exception as e:
         log.exception(f'Error while queuing prompt: {e}')
         raise e
@@ -38,12 +37,12 @@ def get_image(filename, subfolder, folder_type, base_url, api_key):
     log.info('get_image')
     data = {'filename': filename, 'subfolder': subfolder, 'type': folder_type}
     url_values = urllib.parse.urlencode(data)
-    req = urllib.request.Request(
+    response = requests.get(
         f'{base_url}/view?{url_values}',
         headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
     )
-    with urllib.request.urlopen(req) as response:
-        return response.read()
+    response.raise_for_status()
+    return response.content
 
 
 def get_image_url(filename, subfolder, folder_type, base_url):
@@ -56,12 +55,12 @@ def get_image_url(filename, subfolder, folder_type, base_url):
 def get_history(prompt_id, base_url, api_key):
     log.info('get_history')
 
-    req = urllib.request.Request(
+    response = requests.get(
         f'{base_url}/history/{prompt_id}',
         headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
     )
-    with urllib.request.urlopen(req) as response:
-        return json.loads(response.read())
+    response.raise_for_status()
+    return response.json()
 
 
 def get_images(ws, workflow, client_id, base_url, api_key):
