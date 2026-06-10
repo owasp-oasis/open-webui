@@ -1,10 +1,14 @@
 import hashlib
+import ipaddress
 import json
 import logging
 import os
+import re
+import socket
 import uuid
 import html
 import base64
+from urllib.parse import urlparse
 from functools import lru_cache
 from pydub import AudioSegment
 from pydub.silence import split_on_silence
@@ -59,6 +63,56 @@ from open_webui.env import (
 )
 
 router = APIRouter()
+
+# Allowlisted host patterns for admin-configured base URLs (SSRF prevention)
+_AZURE_HOST_PATTERN = re.compile(
+    r'^[a-zA-Z0-9-]+\.(tts\.speech|api\.cognitive|cognitiveservices)\.microsoft\.com$'
+)
+
+
+def _validate_azure_base_url(base_url: str, region: str, default_host: str) -> str:
+    """Return a validated URL for Azure endpoints, preventing SSRF via host injection.
+
+    If base_url is provided it must parse to an https scheme and a host that
+    matches the Microsoft Cognitive Services / Speech pattern.  DNS resolution
+    is checked to block private/loopback/link-local addresses.  If validation
+    fails an HTTPException is raised.  When base_url is absent the safe
+    region-derived default is returned.
+    """
+    if not base_url:
+        safe_region = re.sub(r'[^a-zA-Z0-9-]', '', region or 'eastus')
+        return f'https://{safe_region}.{default_host}'
+
+    parsed = urlparse(base_url)
+    if parsed.scheme != 'https':
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Invalid Azure base URL: must use https scheme.',
+        )
+    if not _AZURE_HOST_PATTERN.match(parsed.netloc):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Invalid Azure base URL: host not in allowed Microsoft Cognitive Services domain.',
+        )
+    # Block DNS rebinding: resolve and reject private/loopback/link-local IPs
+    try:
+        resolved_ips = socket.getaddrinfo(parsed.netloc, None)
+        for _family, _type, _proto, _canonname, sockaddr in resolved_ips:
+            addr = ipaddress.ip_address(sockaddr[0])
+            if addr.is_private or addr.is_loopback or addr.is_link_local:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail='Invalid Azure base URL: resolves to a private or reserved IP address.',
+                )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Invalid Azure base URL: DNS resolution failed.',
+        )
+    return base_url.rstrip('/')
+
 
 # Constants
 MAX_FILE_SIZE_MB = 20
@@ -474,13 +528,15 @@ async def speech(request: Request, user=Depends(get_verified_user)):
         output_format = request.app.state.config.TTS_AZURE_SPEECH_OUTPUT_FORMAT
 
         try:
+            validated_base_url = _validate_azure_base_url(base_url, region, 'tts.speech.microsoft.com')
+            url = validated_base_url + '/cognitiveservices/v1'
             data = f"""<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{locale}">
                 <voice name="{language}">{html.escape(payload['input'])}</voice>
             </speak>"""
             timeout = aiohttp.ClientTimeout(total=AIOHTTP_CLIENT_TIMEOUT)
             async with aiohttp.ClientSession(timeout=timeout, trust_env=True) as session:
                 async with session.post(
-                    (base_url or f'https://{region}.tts.speech.microsoft.com') + '/cognitiveservices/v1',
+                    url,
                     headers={
                         'Ocp-Apim-Subscription-Key': request.app.state.config.TTS_API_KEY,
                         'Content-Type': 'application/ssml+xml',
@@ -488,6 +544,7 @@ async def speech(request: Request, user=Depends(get_verified_user)):
                     },
                     data=data,
                     ssl=AIOHTTP_CLIENT_SESSION_SSL,
+                    allow_redirects=False,
                 ) as r:
                     r.raise_for_status()
 
@@ -765,9 +822,8 @@ def transcription_handler(request, file_path, metadata, user=None):
                 )
             }
 
-            url = (
-                base_url or f'https://{region}.api.cognitive.microsoft.com'
-            ) + '/speechtotext/transcriptions:transcribe?api-version=2024-11-15'
+            validated_base_url = _validate_azure_base_url(base_url, region, 'api.cognitive.microsoft.com')
+            url = validated_base_url + '/speechtotext/transcriptions:transcribe?api-version=2024-11-15'
 
             # Use context manager to ensure file is properly closed
             with open(file_path, 'rb') as audio_file:
@@ -779,6 +835,7 @@ def transcription_handler(request, file_path, metadata, user=None):
                         'Ocp-Apim-Subscription-Key': api_key,
                     },
                     timeout=AIOHTTP_CLIENT_TIMEOUT,
+                    allow_redirects=False,
                 )
 
             r.raise_for_status()
@@ -1290,10 +1347,11 @@ def get_available_voices(request) -> dict:
         try:
             region = request.app.state.config.TTS_AZURE_SPEECH_REGION
             base_url = request.app.state.config.TTS_AZURE_SPEECH_BASE_URL
-            url = (base_url or f'https://{region}.tts.speech.microsoft.com') + '/cognitiveservices/voices/list'
+            validated_base_url = _validate_azure_base_url(base_url, region, 'tts.speech.microsoft.com')
+            url = validated_base_url + '/cognitiveservices/voices/list'
             headers = {'Ocp-Apim-Subscription-Key': request.app.state.config.TTS_API_KEY}
 
-            response = requests.get(url, headers=headers, timeout=AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST)
+            response = requests.get(url, headers=headers, timeout=AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST, allow_redirects=False)
             response.raise_for_status()
             voices = response.json()
 
