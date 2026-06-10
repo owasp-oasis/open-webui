@@ -18,6 +18,8 @@ import { TTS_RESPONSE_SPLIT } from '$lib/types';
 
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 
+import DOMPurify from 'dompurify';
+
 import { marked } from 'marked';
 import markedExtension from '$lib/utils/marked/extension';
 import markedKatexExtension from '$lib/utils/marked/katex-extension';
@@ -81,14 +83,13 @@ export const replaceTokens = (content, char, user) => {
 };
 
 export const sanitizeResponseContent = (content: string) => {
-	return content
+	const cleaned = content
 		.replace(/<\|[a-z]*$/, '')
 		.replace(/<\|[a-z]+\|$/, '')
 		.replace(/<$/, '')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
 		.replaceAll(/<\|[a-z]+\|>/g, ' ')
 		.trim();
+	return DOMPurify.sanitize(cleaned, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
 };
 
 export const processResponseContent = (content: string) => {
