@@ -5,7 +5,6 @@ import random
 import requests
 import aiohttp
 import urllib.parse
-import urllib.request
 from typing import Optional
 
 import websocket  # NOTE: websocket-client (https://github.com/websocket-client/websocket-client)
@@ -15,20 +14,28 @@ log = logging.getLogger(__name__)
 
 default_headers = {'User-Agent': 'Mozilla/5.0'}
 
+_ALLOWED_SCHEMES = frozenset({'http', 'https'})
+
+
+def _validate_base_url(base_url: str) -> None:
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme not in _ALLOWED_SCHEMES:
+        raise ValueError(f'base_url scheme {parsed.scheme!r} is not allowed; must be http or https')
+
 
 def queue_prompt(prompt, client_id, base_url, api_key):
     log.info('queue_prompt')
+    _validate_base_url(base_url)
     p = {'prompt': prompt, 'client_id': client_id}
-    data = json.dumps(p).encode('utf-8')
-    log.debug(f'queue_prompt data: {data}')
+    log.debug(f'queue_prompt data: {p}')
     try:
-        req = urllib.request.Request(
+        response = requests.post(
             f'{base_url}/prompt',
-            data=data,
+            json=p,
             headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
         )
-        response = urllib.request.urlopen(req).read()
-        return json.loads(response)
+        response.raise_for_status()
+        return response.json()
     except Exception as e:
         log.exception(f'Error while queuing prompt: {e}')
         raise e
@@ -36,18 +43,20 @@ def queue_prompt(prompt, client_id, base_url, api_key):
 
 def get_image(filename, subfolder, folder_type, base_url, api_key):
     log.info('get_image')
+    _validate_base_url(base_url)
     data = {'filename': filename, 'subfolder': subfolder, 'type': folder_type}
-    url_values = urllib.parse.urlencode(data)
-    req = urllib.request.Request(
-        f'{base_url}/view?{url_values}',
+    response = requests.get(
+        f'{base_url}/view',
+        params=data,
         headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
     )
-    with urllib.request.urlopen(req) as response:
-        return response.read()
+    response.raise_for_status()
+    return response.content
 
 
 def get_image_url(filename, subfolder, folder_type, base_url):
     log.info('get_image')
+    _validate_base_url(base_url)
     data = {'filename': filename, 'subfolder': subfolder, 'type': folder_type}
     url_values = urllib.parse.urlencode(data)
     return f'{base_url}/view?{url_values}'
@@ -55,13 +64,14 @@ def get_image_url(filename, subfolder, folder_type, base_url):
 
 def get_history(prompt_id, base_url, api_key):
     log.info('get_history')
+    _validate_base_url(base_url)
 
-    req = urllib.request.Request(
+    response = requests.get(
         f'{base_url}/history/{prompt_id}',
         headers={**default_headers, 'Authorization': f'Bearer {api_key}'},
     )
-    with urllib.request.urlopen(req) as response:
-        return json.loads(response.read())
+    response.raise_for_status()
+    return response.json()
 
 
 def get_images(ws, workflow, client_id, base_url, api_key):
@@ -93,6 +103,7 @@ def get_images(ws, workflow, client_id, base_url, api_key):
 
 
 async def comfyui_upload_image(image_file_item, base_url, api_key):
+    _validate_base_url(base_url)
     url = f'{base_url}/api/upload/image'
     headers = {}
 
@@ -137,6 +148,7 @@ class ComfyUICreateImageForm(BaseModel):
 
 
 async def comfyui_create_image(model: str, payload: ComfyUICreateImageForm, client_id, base_url, api_key):
+    _validate_base_url(base_url)
     ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://')
     workflow = json.loads(payload.workflow.workflow)
 
@@ -207,6 +219,7 @@ class ComfyUIEditImageForm(BaseModel):
 
 
 async def comfyui_edit_image(model: str, payload: ComfyUIEditImageForm, client_id, base_url, api_key):
+    _validate_base_url(base_url)
     ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://')
     workflow = json.loads(payload.workflow.workflow)
 
