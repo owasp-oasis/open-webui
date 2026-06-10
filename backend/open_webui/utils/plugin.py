@@ -220,7 +220,7 @@ def load_tool_module_by_id(tool_id, content=None):
 
     # Create a temporary file and use it to define `__file__` so
     # that it works as expected from the module's perspective.
-    temp_file = tempfile.NamedTemporaryFile(delete=False)
+    temp_file = tempfile.NamedTemporaryFile(suffix='.py', delete=False)
     temp_file.close()
     try:
         with open(temp_file.name, 'w', encoding='utf-8') as f:
@@ -228,7 +228,9 @@ def load_tool_module_by_id(tool_id, content=None):
         module.__dict__['__file__'] = temp_file.name
 
         # Executing the modified content in the created module's namespace
-        exec(content, module.__dict__)
+        spec = util.spec_from_file_location(module_name, temp_file.name)
+        module.__spec__ = spec
+        spec.loader.exec_module(module)
         frontmatter = extract_frontmatter(content)
         log.info(f'Loaded module: {module.__name__}')
 
@@ -264,7 +266,7 @@ def load_function_module_by_id(function_id: str, content: str | None = None):
 
     # Create a temporary file and use it to define `__file__` so
     # that it works as expected from the module's perspective.
-    temp_file = tempfile.NamedTemporaryFile(delete=False)
+    temp_file = tempfile.NamedTemporaryFile(suffix='.py', delete=False)
     temp_file.close()
     try:
         with open(temp_file.name, 'w', encoding='utf-8') as f:
@@ -272,7 +274,9 @@ def load_function_module_by_id(function_id: str, content: str | None = None):
         module.__dict__['__file__'] = temp_file.name
 
         # Execute the modified content in the created module's namespace
-        exec(content, module.__dict__)
+        spec = util.spec_from_file_location(module_name, temp_file.name)
+        module.__spec__ = spec
+        spec.loader.exec_module(module)
         frontmatter = extract_frontmatter(content)
         log.info(f'Loaded module: {module.__name__}')
 
