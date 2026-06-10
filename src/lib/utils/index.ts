@@ -886,7 +886,7 @@ export const removeDetails = (content, types) => {
 	return replaceOutsideCode(content, (segment) => {
 		for (const type of types) {
 			segment = segment.replace(
-				new RegExp(`<details\\s+type="${type}"[^>]*>.*?<\\/details>`, 'gis'),
+				new RegExp(`<details\\s+type="${escapeRegExp(type)}"[^>]*>.*?<\\/details>`, 'gis'),
 				''
 			);
 		}
