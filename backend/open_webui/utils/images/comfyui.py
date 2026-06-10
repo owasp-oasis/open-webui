@@ -137,7 +137,7 @@ class ComfyUICreateImageForm(BaseModel):
 
 
 async def comfyui_create_image(model: str, payload: ComfyUICreateImageForm, client_id, base_url, api_key):
-    ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://')
+    ws_url = base_url.replace('http://', 'wss://').replace('https://', 'wss://')
     workflow = json.loads(payload.workflow.workflow)
 
     for node in payload.workflow.nodes:
@@ -207,7 +207,7 @@ class ComfyUIEditImageForm(BaseModel):
 
 
 async def comfyui_edit_image(model: str, payload: ComfyUIEditImageForm, client_id, base_url, api_key):
-    ws_url = base_url.replace('http://', 'ws://').replace('https://', 'wss://')
+    ws_url = base_url.replace('http://', 'wss://').replace('https://', 'wss://')
     workflow = json.loads(payload.workflow.workflow)
 
     for node in payload.workflow.nodes:
